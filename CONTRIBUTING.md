@@ -17,10 +17,13 @@
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
+powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
 git diff --check
 ```
 
 构建后从 `dist\SoundRoute.exe` 启动开发版本。若旧实例在运行，请先正常退出；需要保留用户配置时，不要用测试数据覆盖 `%APPDATA%\SoundRoute\` 的真实设置。
+
+提交涉及版本号、更新清单、下载校验、签名验证或发布脚本的改动时，请同时运行对应单元测试和 `tools\release.ps1` 的隔离测试模式（测试证书与测试输出目录，不放真实声卡或用户配置）。CI 会在干净 Windows runner 上执行同一组测试；本地自签测试不能替代正式证书的 GitHub Release 验证。
 
 ## 分支与提交
 
@@ -31,7 +34,7 @@ git diff --check
 3. 提交前检查 `git status` 和 `git diff --cached`；运行与改动相关的验证。
 4. 通过 Pull Request 合入 `main`；保留可构建、可回退的 `main`。紧急修复也先在分支验证。
 
-提交者应使用自己的 Git 身份。发布标签使用 `vMAJOR.MINOR.PATCH`，例如 `v1.3.0`。
+提交者应使用自己的 Git 身份。发布标签使用 `vMAJOR.MINOR.PATCH`，例如 `v1.4.0`。版本标签只能由维护者从受保护的主线创建。
 
 ## 代码约定
 
@@ -46,7 +49,7 @@ git diff --check
 
 ## 手动验证清单
 
-当前版本以真实 Windows 音频端点的手动测试为主；自动化构建／测试流水线属于后续工程化事项。提交改动前至少验证相关项：
+自动化测试覆盖更新协议、清单校验、哈希、下载暂存、替换备份和签名固定；音频设备、热键、OSD 与高 DPI 交互仍以真实 Windows 环境的手动回归为主，CI 的绿色只代表自动化范围通过。提交改动前至少验证相关项：
 
 - [ ] 能构建、启动、正常退出；重复启动不产生第二个主实例。
 - [ ] 外放 ↔ 耳机切换、角色分配、音量拖动、静音与设备列表显示正常。
@@ -71,11 +74,11 @@ git diff --check
 ## 版本发布流程
 
 1. 确认 `main` 干净、可构建，并完成与本次变更相关的真实回归。
-2. 更新 `src/Program.cs` 的程序集版本和回退版本字符串、`src/AutomationServer.cs` 的版本回退字符串，以及设置界面/文档中引用的版本号。
+2. 更新仓库根目录的 `VERSION`；构建会将它注入程序集/界面，并检查为合法三段语义版本。不要手工编辑生成文件或签名/更新指纹。
 3. 更新 `CHANGELOG.md`，写清新增、变更、修复、升级注意和已知边界；不要把这些公开说明与私有验收记录混在一起。
-4. 运行 `build.ps1` 从提交源码重建；记录产物大小与 SHA-256，确认发行包中的文件和校验值一致。
-5. 在本地或真实环境中做启动、切换、设置迁移等冒烟测试后，创建带说明的版本标签（如 `v1.3.0`）。
-6. 在 GitHub Releases 上传二进制发行包和校验值；不要把本机配置或私密验证记录打进压缩包。推送与创建公开 Release 前由维护者确认。
+4. 运行 `tests\run-tests.ps1` 和默认的 `build.ps1`，从提交源码重建并做启动、切换、设置迁移等冒烟测试。
+5. 正式发行使用受保护的 GitHub `release` Environment 与签名 secret。推送形如 `v1.4.0` 的标签后，Release 工作流会自动测试、构建、签名、校验并发布 `SoundRoute.exe`、`update.json`、`SHA256SUMS.txt` 等资产；也可在 Actions 手动指定已有标签。配置、轮换、回滚和排障见 [docs/RELEASING.md](docs/RELEASING.md)。
+6. 首次启用必须由维护者配置证书、检查标签与仓库设置并批准环境部署。本地测试证书、真实 PFX、密码、Base64 密钥内容、用户配置、日志和私密验收记录不得进入版本库或发行包。
 
 ## 安全
 

@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace SoundRoute
 {
-    internal sealed class SettingsCenterForm : Form
+    internal sealed partial class SettingsCenterForm : Form
     {
         private static readonly Color Navy = Color.FromArgb(11, 22, 41);
         private static readonly Color Card = Color.FromArgb(19, 33, 56);
@@ -113,13 +113,13 @@ namespace SoundRoute
             nav.Size = new Size(836, 42);
             nav.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(nav);
-            string[] captions = new string[] { "通用与通信", "全局快捷键", "常用输出", "场景预设" };
+            string[] captions = new string[] { "通用与通信", "全局快捷键", "常用输出", "场景预设", "更新与关于" };
             for (int i = 0; i < captions.Length; i++)
             {
                 int index = i;
                 Button b = MakeButton(captions[i], null);
-                b.Size = new Size(172, 36);
-                b.Margin = new Padding(0, 0, 8, 0);
+                b.Size = new Size(158, 36);
+                b.Margin = new Padding(0, 0, 7, 0);
                 b.Click += delegate { SelectPage(index); };
                 nav.Controls.Add(b);
                 _navButtons.Add(b);
@@ -130,7 +130,7 @@ namespace SoundRoute
             _content.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             _content.BackColor = Card;
             Controls.Add(_content);
-            _pages = new Panel[] { BuildGeneralPage(), BuildHotkeyPage(), BuildFavoritesPage(), BuildScenesPage() };
+            _pages = new Panel[] { BuildGeneralPage(), BuildHotkeyPage(), BuildFavoritesPage(), BuildScenesPage(), BuildUpdatePage() };
             foreach (Panel page in _pages)
             {
                 page.Dock = DockStyle.Fill;
@@ -252,7 +252,8 @@ namespace SoundRoute
             if (index == 0) RefreshGeneral();
             else if (index == 1) RefreshBindings();
             else if (index == 2) RefreshFavorites();
-            else RefreshSceneList(_editingSceneId);
+            else if (index == 3) RefreshSceneList(_editingSceneId);
+            else RefreshUpdatePage();
         }
 
         private void SetStatus(string text, bool ok)
@@ -297,7 +298,8 @@ namespace SoundRoute
             _chkTray = MakeCheck("点击关闭按钮时留在系统托盘，而不是退出", GeneralChanged);
             _chkNotify = MakeCheck("切换输出时显示 Windows 通知", GeneralChanged);
             _chkDebug = MakeCheck("记录详细调试日志（排查问题时使用）", GeneralChanged);
-            flow.Controls.Add(_chkAuto); flow.Controls.Add(_chkStartMin); flow.Controls.Add(_chkTray); flow.Controls.Add(_chkNotify); flow.Controls.Add(_chkDebug);
+            _chkUpdates = MakeCheck("自动检查并下载经过签名的更新（安装前会询问）", GeneralChanged);
+            flow.Controls.Add(_chkAuto); flow.Controls.Add(_chkStartMin); flow.Controls.Add(_chkTray); flow.Controls.Add(_chkNotify); flow.Controls.Add(_chkDebug); flow.Controls.Add(_chkUpdates);
 
             Label gap = new Label(); gap.Size = new Size(10, 10); flow.Controls.Add(gap);
             flow.Controls.Add(SectionLabel("通信设备角色"));
@@ -339,6 +341,8 @@ namespace SoundRoute
                 _chkNotify.Checked = _working.ShowNotifications;
                 _chkDebug.Checked = _working.DebugMode;
                 _chkFollow.Checked = _working.FollowCommunications;
+                _chkUpdates.Checked = _working.AutoUpdate;
+                _chkUpdates.Enabled = _owner.UpdateConfigured;
                 _roleSummary.Text = _owner.DeviceRoleSummary();
             }
             finally { _loading = false; }
@@ -377,7 +381,9 @@ namespace SoundRoute
             else if (sender == _chkNotify) c.ShowNotifications = _chkNotify.Checked;
             else if (sender == _chkDebug) c.DebugMode = _chkDebug.Checked;
             else if (sender == _chkFollow) c.FollowCommunications = _chkFollow.Checked;
-            string why = sender == _chkFollow ? ("通信输出策略：" + (c.FollowCommunications ? "跟随播放输出" : "保留原通信设备")) : "更新通用选项";
+            else if (sender == _chkUpdates) c.AutoUpdate = _chkUpdates.Checked;
+            string why = sender == _chkFollow ? ("通信输出策略：" + (c.FollowCommunications ? "跟随播放输出" : "保留原通信设备"))
+                : sender == _chkUpdates ? ("自动更新：" + (c.AutoUpdate ? "开启自动检查并下载签名更新" : "仅手动检查")) : "更新通用选项";
             if (!CommitCandidate(c, why) && registryChanged)
             {
                 string ignored;
@@ -869,6 +875,7 @@ namespace SoundRoute
         {
             if (disposing)
             {
+                DisposeUpdatePage();
                 if (_navFontRegular != null) { _navFontRegular.Dispose(); _navFontRegular = null; }
                 if (_navFontBold != null) { _navFontBold.Dispose(); _navFontBold = null; }
             }

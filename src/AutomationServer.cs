@@ -75,10 +75,12 @@ namespace SoundRoute
                 "  volume <0-100|+N|-N|up|down>  设置/增减当前输出音量\r\n" +
                 "  mute [on|off|toggle]    设置或切换当前输出静音\r\n" +
                 "  policy <follow|keep>    通信输出是否跟随播放输出\r\n" +
+                "  update [status|check|download]  查询更新状态；手动检查或下载已签名更新\r\n" +
                 "  help                    显示本帮助\r\n" +
                 "\r\n" +
                 "--json 只输出一个 JSON 对象：{ok, code, message, data}。\r\n" +
-                "需要声路已在运行；命令等待切换和确认完成，失败或超时返回非零退出码。\r\n";
+                "需要声路已在运行；命令等待切换和确认完成，失败或超时返回非零退出码。\r\n" +
+                "更新只会在设置中心明确确认后安装；命令行不会静默重启程序。\r\n";
         }
 
         public static string JsonEnvelope(bool ok, int code, string message, string dataJson)
@@ -114,7 +116,7 @@ namespace SoundRoute
             if (request.Command == "version")
             {
                 string v;
-                try { v = typeof(CommandLine).Assembly.GetName().Version.ToString(3); } catch { v = "1.3.0"; }
+                try { v = typeof(CommandLine).Assembly.GetName().Version.ToString(3); } catch { v = "1.4.0"; }
                 output = request.Json ? "{\"ok\":true,\"code\":0,\"message\":\"\",\"data\":{\"version\":\"" + v + "\"}}" : "SoundRoute " + v;
                 return 0;
             }

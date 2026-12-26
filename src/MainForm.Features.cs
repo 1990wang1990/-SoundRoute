@@ -189,6 +189,7 @@ namespace SoundRoute
                 AppLog.Verbose = _settings.DebugMode;
                 AppLog.Info("设置", "设置中心已保存：" + (reason ?? "更新设置"));
                 InvalidateBase();
+                OnUpdateSettingsChanged();
                 return true;
             }
             catch (Exception ex)

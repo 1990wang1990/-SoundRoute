@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-build-and-test:
+    name: Windows build and automated tests
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check whitespace and repository state
+        shell: pwsh
+        run: |
+          git diff --check HEAD
+          if ((Get-Content -LiteralPath VERSION -Raw).Trim() -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$') {
+            throw 'VERSION is not a canonical x.y.z semantic version.'
+          }
+
+      - name: Build product and run automated tests
+        shell: powershell
+        run: .\tests\run-tests.ps1
+
+      - name: Verify the built executable reports the repository version
+        shell: powershell
+        run: |
+          $exe = Join-Path $PWD 'bin\test-product\SoundRoute.exe'
+          $version = & $exe --json --version
+          if ($LASTEXITCODE -ne 0) { throw "Version command failed with $LASTEXITCODE" }
+          $parsed = $version | ConvertFrom-Json
+          if (-not $parsed.ok -or $parsed.data.version -ne (Get-Content VERSION -Raw).Trim()) {
+            throw 'Version JSON does not match VERSION.'
+          }

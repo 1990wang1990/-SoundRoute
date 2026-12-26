@@ -35,6 +35,7 @@ namespace SoundRoute
                 if (cmd == "volume") { AutomationVolume(req, done, args); return; }
                 if (cmd == "mute") { AutomationMute(req, done, args); return; }
                 if (cmd == "policy") { AutomationPolicy(req, done, args); return; }
+                if (cmd == "update") { AutomationUpdate(req, done, args); return; }
                 done(AutomationServer.MakeReply(req, false, 2, "未知命令：" + cmd + "。请使用 --help 查看用法。", null));
             }
             catch (Exception ex)
@@ -87,7 +88,7 @@ namespace SoundRoute
             bool hasVolume = _audio.TryGetVolume(out vol, out muted);
             int pct = hasVolume ? (int)Math.Round(Math.Max(0f, Math.Min(1f, vol)) * 100f) : 0;
             string version;
-            try { version = typeof(MainForm).Assembly.GetName().Version.ToString(3); } catch { version = ""; }
+            version = UpdateBuildInfo.ProductVersion ?? "";
             StringBuilder js = new StringBuilder();
             js.Append("{\"version\":").Append(JStr(version)).Append(",\"current\":").Append(JDeviceRef(_current));
             js.Append(",\"volumePercent\":").Append(hasVolume ? pct.ToString(CultureInfo.InvariantCulture) : "null");
@@ -96,7 +97,8 @@ namespace SoundRoute
             js.Append(",\"roles\":{\"speaker\":").Append(JDeviceRef(_roles != null ? _roles.Speaker : null));
             js.Append(",\"headphone\":").Append(JDeviceRef(_roles != null ? _roles.Headphone : null)).Append("}");
             js.Append(",\"followCommunications\":").Append(_settings.FollowCommunications ? "true" : "false");
-            js.Append(",\"registeredHotkeys\":").Append(_registeredHotkeys.Count.ToString(CultureInfo.InvariantCulture)).Append("}");
+            js.Append(",\"registeredHotkeys\":").Append(_registeredHotkeys.Count.ToString(CultureInfo.InvariantCulture));
+            js.Append(",\"update\":").Append(UpdateAutomationJson()).Append("}");
             StringBuilder text = new StringBuilder();
             text.Append("声路 SoundRoute ").Append(version).Append("\r\n");
             text.Append("当前输出：").Append(_current != null ? _current.Name : "无").Append("\r\n");

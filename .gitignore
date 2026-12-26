@@ -6,6 +6,15 @@ obj/
 *.exe.config
 *.pdb
 *.zip
+*.pfx
+*.p12
+*.pvk
+*.cer
+*.der
+*.snk
+*.key
+.env
+.env.*
 
 # IDE and user-specific files
 .vs/

@@ -4,9 +4,9 @@
 
 > 声路切换的是 **Windows 系统默认播放设备**。它不会改变各软件内部单独选择的输出，也不会复制、混合或处理音频流。
 
-![声路 v1.3.0 运行界面预览](preview.png)
+![声路 v1.4.0 运行界面预览](preview.png)
 
-*预览来自 v1.3.0 的实际运行界面；为保护隐私，截图中的设备名已替换为通用示例。*
+*预览基于 v1.4.0 的实际运行界面；为保护隐私，截图中的设备名已替换为通用示例。*
 
 ## 功能亮点
 
@@ -19,12 +19,13 @@
 - **可靠的切换与恢复**：后台线程调用 Core Audio；响应设备变化并合并刷新；切换结束后回读确认，失败时提示并同步真实状态。
 - **诊断与日志**：可查看进程资源、音频轮询/切换耗时和最近日志；日志按天保存。
 - **命令行控制**：同一个可执行文件也可作为 CLI 客户端，通过当前用户的本地命名管道控制正在运行的实例。
-- **本地优先**：无联网功能、无遥测、无需管理员权限、无第三方运行时或驱动依赖。
+- **可验证的自动更新**：正式发行版可检查 GitHub Releases，下载后核对大小、SHA-256、Authenticode 签名及固定证书指纹；安装前询问，旧版自动保留备份。本地开发构建不启用网络更新。
+- **自动化与签名发布**：内置 11 项自动化测试、GitHub Actions CI、代码签名与发布脚本。默认不联网、无遥测、无需管理员权限、无第三方运行时或驱动依赖。
 
 ## 快速开始
 
-1. 从本仓库的 **Releases** 下载 Windows 发行包并解压。当前发行包为未签名的社区构建，Windows 可能显示 SmartScreen 提示；请核对随附的 SHA-256 校验值，并只运行可信来源的文件。
-2. 运行 `SoundRoute.exe`。程序使用 Windows 自带的 .NET Framework 4.x，不需要另外安装 .NET SDK。
+1. 从本仓库的 **Releases** 下载 `SoundRoute.exe` 与随附的 `SHA256SUMS.txt`。**v1.3.0 没有内置更新器，请先手动安装一次 v1.4.0；**之后正式签名发行版的更新由应用内更新器处理。请核对 SHA-256 与数字签名，只运行可信来源的文件。
+2. 运行 `SoundRoute.exe`。程序使用 Windows 自带的 .NET Framework 4.x，不需要另外安装 .NET SDK。应用内更新需要当前程序目录可写；从 v1.3.0 升级时请退出旧实例再运行新版。
 3. 点击「外放扬声器」或「耳机」卡片切换输出；按 `Ctrl + Alt + S` 可在当前输出与另一角色之间切换。
 4. 右键托盘图标可切换设备、打开收藏／场景或退出。窗口右上角有诊断、设置、最小化和关闭按钮；是否关闭到托盘可在设置中调整。
 
@@ -58,8 +59,18 @@
 2. **全局快捷键**：查看、修改或清除五个全局键并显示注册状态。
 3. **常用输出**：添加最多 8 台收藏、为其录入直达热键、调整循环顺序或移除。
 4. **场景预设**：新建／编辑／删除场景，设置目标输出、可选音量、静音策略、通信设备策略和场景热键，并可立即运行测试。
+5. **更新与关于**：显示当前版本、更新状态、检查／下载／重启安装按钮、更新说明，以及源码仓库和许可证入口。自动更新默认开启且每 24 小时最多检查一次，可关闭为仅手动检查。
 
 场景中如果目标输出已断开，声路会提示并跳过，不会把失败显示为成功。
+
+## 自动更新与代码签名
+
+- **仅配置的发行版联网。** `build.ps1` 默认不注入更新源，所以本地构建在设置页明确显示「自动更新未启用」，不会向 GitHub 或其他服务发请求。正式 Release 由 `tools/release.ps1` 从 `VERSION`、仓库地址和实际签名证书指纹构建。
+- **先验证，后询问。** 更新器只接受 `github.com` 的 HTTPS 清单与 GitHub 托管的安装包，拒绝不高于当前版本的包、格式异常的清单、大小或 SHA-256 不匹配的文件。可执行文件通过 WinVerifyTrust 且叶证书 DER 的 SHA-256 与编译时固定指纹一致后才可安装。
+- **不静默替换。** 检出更新后可以自动下载验证，但必须在界面确认「重启并安装」。已验证的更新助手等待旧进程退出，原子替换当前程序，旧版本保存为 `SoundRoute.exe.update-backup`，不修改音频设置、收藏、场景或热键。
+- **发行仍以签名配置为前提。** 当前仓库已交付脚本、工作流和本机端到端验证；正式发布需要在 GitHub `release` Environment 中配置维护者的代码签名证书与密码，并通过受保护的标签工作流构建。自签证书仅用于测试，不属于正式发行。
+
+完整操作手册见 **[docs/RELEASING.md](docs/RELEASING.md)**：GitHub 环境与 secret、签名和轮换、撤回坏版本、安装重建与核查。不要把 PFX、密码或任何 Base64 私钥内容提交到仓库。
 
 ## 命令行控制
 
@@ -95,11 +106,12 @@ $sr = "$env:LOCALAPPDATA\Programs\SoundRoute\SoundRoute.exe"
 | 程序文件 | `%LOCALAPPDATA%\Programs\SoundRoute\`（发行包解压目录可自定） |
 | 用户配置 | `%APPDATA%\SoundRoute\settings.json`，可能同时保留 `settings.json.bak` |
 | 运行日志 | `%LOCALAPPDATA%\SoundRoute\logs\soundroute-YYYYMMDD.log` |
+| 待安装更新 | `%LOCALAPPDATA%\SoundRoute\updates\<version>\`，仅在已配置更新的正式版下载后出现 |
 
 - 设置通过临时文件写入并原子替换；替换前保留备份，写入失败不会破坏旧配置。
 - 日志默认记录启动、切换、音量、默认设备变化及错误；开启详细日志会增加计时与调试信息。日志保留约 14 天，并在下次启动时轮转较大的当天日志。
 - 日志和配置可能包含本机设备名称、路径等信息。**提 issue 或截图前请先脱敏**，不要上传真实配置、完整日志或含个人设备名的截图。
-- 项目不需要账号，不含统计、广告或联网更新代码。
+- 项目不需要账号，不含统计、广告或遥测；只有使用正式配置的发行版更新器时才会访问 GitHub Releases。可在设置中关闭自动检查，改用浏览器手动下载。
 
 ## 从源码构建
 
@@ -110,12 +122,30 @@ $sr = "$env:LOCALAPPDATA\Programs\SoundRoute\SoundRoute.exe"
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-构建结果位于 `dist\`：
+构建结果位于 `dist\`（版本取自 `VERSION`）：
 
 - `SoundRoute.exe`：主程序和 CLI；
 - `SoundRoute.exe.config`：UIAutomation 客户端程序集绑定配置，需要与可执行文件一起分发。
 
-`build.ps1` 使用 `/optimize+` 编译全部源码并通过 `/win32manifest`、`/resource` 嵌入清单和图标。构建输出已被 `.gitignore` 排除，不提交到源码版本库。
+`build.ps1` 使用 `/optimize+` 编译全部源码并通过 `/win32manifest`、`/resource` 嵌入清单和图标；它生成 `obj\BuildInfo.g.cs` 注入版本与更新配置。默认本地构建不联网。构建输出已被 `.gitignore` 排除，不提交到源码版本库。
+
+## 自动化测试、CI 与签名发布
+
+```powershell
+# 运行自动化测试（仅使用临时目录，不改真实声卡和用户配置）
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1
+
+# 仅用测试证书在本机验证“测试 → 构建 → 签名 → 清单”全流程
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1 `
+  -Tag v1.4.0 -Repository example-owner/soundroute `
+  -PfxPath D:\secure\test.pfx -PfxPassword '<local-test-password>' `
+  -OutputDir D:\temp\soundroute-release
+```
+
+- **测试**：`tests/` 覆盖版本解析、GitHub HTTPS 来源限制、清单字段和大小约束、SHA-256 固定时间比较、更新检查、下载与暂存、原子替换/备份、证书固定及调用系统 WinVerifyTrust 的签名校验。测试不依赖网络。
+- **CI**：`.github/workflows/ci.yml` 在 Windows runner 上运行测试，并用 `--json --version` 校验构建产物；详情见 [docs/RELEASING.md §4](docs/RELEASING.md#4-工作流做什么)。
+- **正式签名发布**：`tools/release.ps1` 运行测试、构建、签名，生成 `update.json`、`SHA256SUMS.txt`、发行说明和来源记录。`.github/workflows/release.yml` 由 `v*.*.*` 标签或手动指定已有标签触发，使用受保护的 `release` Environment 与两项签名 secret，验证全部产物后才创建／更新 GitHub Release。
+- **重要边界**：仓库当前尚未绑定远端账户，工作流是在本地创建并通过机械验证的，**并未声称已在 GitHub 上实际运行或已经存在已签名的公开 Release**。维护者配置证书并推送仓库后才能产生首个正式签名发行版。
 
 ## 项目结构
 
@@ -128,12 +158,25 @@ soundroute/
 │  ├─ Settings.cs                  设置模型、迁移、原子持久化
 │  ├─ Theme.cs / Diagnostics.cs    颜色字体主题、绘制辅助、日志和遥测
 │  ├─ MainForm*.cs                 主窗口自绘、缓存、特性、热键、无障碍、UIA
-│  ├─ SettingsCenterForm.cs        四页设置中心
+│  ├─ SettingsCenterForm.cs        五页设置中心
 │  ├─ HotkeyCaptureDialog.cs       全局热键录入对话框
 │  ├─ VolumeOsd.cs                 音量／静音屏幕提示条
 │  ├─ AutomationServer.cs          CLI 参数、命名管道服务与客户端
+│  ├─ Updates.cs                   更新协议、清单与下载校验、签名固定
+│  ├─ UpdateInstaller.cs           更新助手、原子替换、备份与重启
+│  ├─ MainForm.Updates.cs          更新状态机、定时检查与确认安装
+│  ├─ SettingsCenterForm.Updates.cs 更新与关于页
 │  ├─ Program.cs                   单实例、CLI 入口、版本信息
 │  └─ app.config / app.manifest    UIAutomation 开关与 PerMonitorV2 声明
+├─ tests/                          自动化测试源码与运行脚本
+├─ tools/
+│  ├─ sign-windows.ps1             Authenticode 签名、时间戳、回读验证
+│  └─ release.ps1                  测试、构建、签名、更新清单与发行记录
+├─ .github/workflows/
+│  ├─ ci.yml                       构建与自动化测试
+│  └─ release.yml                  受保护环境中的签名与 GitHub Release
+├─ docs/RELEASING.md               GitHub 配置、签名轮换、撤回与发布手册
+├─ VERSION                         唯一源码版本号
 ├─ build.ps1                       一键构建（.NET Framework csc）
 ├─ preview.png                     脱敏后的真实运行界面截图
 ├─ CHANGELOG.md                    版本变更记录
@@ -148,7 +191,7 @@ soundroute/
 - 仅控制系统默认播放设备及其音量，不提供实时音频路由、混音、变声、降噪、蓝牙配对或虚拟声卡驱动。
 - 部分游戏、会议软件或播放器会锁定自己的音频输出；切换系统默认后仍需在这些软件内选择「系统默认」。
 - 蓝牙设备重连或物理热插拔由 Windows 和驱动决定。声路会响应端点变化并刷新，但不会代替系统完成蓝牙配对。
-- 当前版本的可执行文件尚未做代码签名，也尚未提供内置自动更新；请通过 Releases 获取新版本并核对校验值。
+- 本仓库提供的本地或自建产物不会自动成为可信签名发布；必须由受保护的正式 Release 工作流签名并发布。v1.3.0 无内置更新器，首次升级至 v1.4.0 需手动安装。更新只替换程序，不适用于由 MSI/MSIX 或其他包管理器托管的安装。
 
 ## 参与贡献
 

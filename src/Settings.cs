@@ -89,6 +89,7 @@ namespace SoundRoute
         [DataMember] public bool StartMinimized { get; set; }
         [DataMember] public bool CloseToTray { get; set; }
         [DataMember] public bool ShowNotifications { get; set; }
+        [DataMember] public bool AutoUpdate { get; set; }
         [DataMember] public uint HotkeyModifiers { get; set; }
         [DataMember] public int HotkeyKey { get; set; }
         [DataMember] public bool DebugMode { get; set; }
@@ -117,6 +118,7 @@ namespace SoundRoute
             StartMinimized = false;
             CloseToTray = true;
             ShowNotifications = true;
+            AutoUpdate = true;
             HotkeyModifiers = 0x0003; // MOD_CONTROL | MOD_ALT
             HotkeyKey = 0x53;        // S
             DebugMode = false;
@@ -198,7 +200,14 @@ namespace SoundRoute
             if (!Hotkeys.IsOptionalValid(VolumeUpModifiers, VolumeUpKey)) { VolumeUpModifiers = 0; VolumeUpKey = 0; }
             if (!Hotkeys.IsOptionalValid(VolumeDownModifiers, VolumeDownKey)) { VolumeDownModifiers = 0; VolumeDownKey = 0; }
             if (!Hotkeys.IsOptionalValid(MuteHotkeyModifiers, MuteHotkeyKey)) { MuteHotkeyModifiers = 0; MuteHotkeyKey = 0; }
-            Version = 4;
+            if (Version < 5)
+            {
+                // Opt into signed automatic updates when upgrading existing profiles.
+                // An explicit later opt-out is preserved because Version is already 5.
+                AutoUpdate = true;
+                Version = 5;
+            }
+            Version = 5;
         }
     }
 

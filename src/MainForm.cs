@@ -146,6 +146,7 @@ namespace SoundRoute
         private ToolStripMenuItem _miScenes;
         private ToolStripMenuItem _miSettingsCenter;
         private ToolStripMenuItem _miAuto;
+        private ToolStripMenuItem _miUpdate;
         private ToolStripMenuItem _miExit;
 
         private readonly PointF[] _stars = new PointF[48];
@@ -179,6 +180,7 @@ namespace SoundRoute
             InitializeTimers();
             RefreshSnapshot(true);
             InitializeDebugTelemetry();
+            InitializeUpdates();
         }
 
         private void InitializeWindow()
@@ -293,6 +295,8 @@ namespace SoundRoute
             _miSettingsCenter.Click += delegate { ShowSettingsCenter(); };
             _miAuto = new ToolStripMenuItem("开机自动启动");
             _miAuto.Click += delegate { ToggleAutoStartFromTray(); };
+            _miUpdate = new ToolStripMenuItem("检查更新");
+            _miUpdate.Click += delegate { HandleUpdateMenuClick(); };
             _miExit = new ToolStripMenuItem("退出声路");
             _miExit.Click += delegate { ExitApplication(); };
 
@@ -306,6 +310,7 @@ namespace SoundRoute
             _menu.Items.Add(_miSettingsCenter);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(_miAuto);
+            _menu.Items.Add(_miUpdate);
             _menu.Items.Add(_miExit);
 
             _menu.Opening += delegate
@@ -316,6 +321,7 @@ namespace SoundRoute
                 _miHeadphone.Enabled = _roles.Headphone != null && !onHeadphone;
                 PopulateCommandMenus();
                 _miAuto.Checked = _settings.AutoStart && AutoRun.IsEnabled();
+                RefreshUpdatePresentation();
             };
 
             _trayIcon = LoadAppIcon();
@@ -549,6 +555,7 @@ namespace SoundRoute
             if (_refreshTimer != null) { try { _refreshTimer.Stop(); _refreshTimer.Dispose(); } catch { } }
             if (_tickTimer != null) { try { _tickTimer.Stop(); _tickTimer.Dispose(); } catch { } }
             if (_deviceDebounceTimer != null) { try { _deviceDebounceTimer.Stop(); _deviceDebounceTimer.Dispose(); } catch { } }
+            if (_updateTimer != null) { try { _updateTimer.Stop(); _updateTimer.Dispose(); } catch { } }
             try { _audio.NotificationsAvailable -= OnAudioNotificationsAvailable; } catch { }
             try { _audio.Dispose(); } catch (Exception ex) { AppLog.Warn("音频", "释放音频资源时异常：" + AppLog.Describe(ex)); }
             try { if (_debugProcess != null) _debugProcess.Dispose(); _debugProcess = null; } catch { }

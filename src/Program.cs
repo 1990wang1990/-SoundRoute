@@ -4,10 +4,6 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.3.0")]
-
 namespace SoundRoute
 {
     internal static class Program
@@ -19,6 +15,12 @@ namespace SoundRoute
         private static void Main(string[] args)
         {
             AppLog.Initialize();
+            int helperExitCode;
+            if (UpdateInstaller.TryApplyMode(args, out helperExitCode))
+            {
+                Environment.ExitCode = helperExitCode;
+                return;
+            }
             CommandRequest cliRequest;
             string cliParseError;
             if (CommandLine.IsCommandMode(args, out cliRequest, out cliParseError))
@@ -55,8 +57,7 @@ namespace SoundRoute
                 return;
             }
             string version;
-            try { version = typeof(Program).Assembly.GetName().Version.ToString(3); }
-            catch { version = "1.3.0"; }
+            version = UpdateBuildInfo.ProductVersion;
             AppLog.Info("启动", "SoundRoute " + version + " | " + Environment.OSVersion.VersionString + " | " +
                 (Environment.Is64BitProcess ? "x64" : "x86") + " | pid=" + Process.GetCurrentProcess().Id +
                 (args != null && args.Length > 0 ? " | args=" + string.Join(" ", args) : ""));
