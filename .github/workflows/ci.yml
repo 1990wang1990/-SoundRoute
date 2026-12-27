@@ -39,8 +39,28 @@ jobs:
         shell: powershell
         run: |
           $exe = Join-Path $PWD 'bin\test-product\SoundRoute.exe'
-          $version = & $exe --json --version
-          if ($LASTEXITCODE -ne 0) { throw "Version command failed with $LASTEXITCODE" }
+          # SoundRoute.exe is a Windows GUI-subsystem executable. Windows
+          # PowerShell does not wait for such programs with the call operator
+          # or set LASTEXITCODE, so capture the child process explicitly.
+          $start = New-Object System.Diagnostics.ProcessStartInfo
+          $start.FileName = $exe
+          $start.Arguments = '--json --version'
+          $start.UseShellExecute = $false
+          $start.CreateNoWindow = $true
+          $start.RedirectStandardOutput = $true
+          $start.RedirectStandardError = $true
+          $start.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+          $start.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+          $process = [System.Diagnostics.Process]::Start($start)
+          $version = $process.StandardOutput.ReadToEnd()
+          $stderr = $process.StandardError.ReadToEnd()
+          if (-not $process.WaitForExit(15000)) {
+            try { $process.Kill() } catch {}
+            throw 'Version command timed out.'
+          }
+          if ($process.ExitCode -ne 0) {
+            throw "Version command failed with $($process.ExitCode): $stderr"
+          }
           $parsed = $version | ConvertFrom-Json
           if (-not $parsed.ok -or $parsed.data.version -ne (Get-Content VERSION -Raw).Trim()) {
             throw 'Version JSON does not match VERSION.'
