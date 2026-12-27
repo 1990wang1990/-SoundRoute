@@ -19,12 +19,12 @@
 - **可靠的切换与恢复**：后台线程调用 Core Audio；响应设备变化并合并刷新；切换结束后回读确认，失败时提示并同步真实状态。
 - **诊断与日志**：可查看进程资源、音频轮询/切换耗时和最近日志；日志按天保存。
 - **命令行控制**：同一个可执行文件也可作为 CLI 客户端，通过当前用户的本地命名管道控制正在运行的实例。
-- **可验证的自动更新**：正式发行版可检查 GitHub Releases，下载后核对大小、SHA-256、Authenticode 签名及固定证书指纹；安装前询问，旧版自动保留备份。本地开发构建不启用网络更新。
-- **自动化与签名发布**：内置 11 项自动化测试、GitHub Actions CI、代码签名与发布脚本。默认不联网、无遥测、无需管理员权限、无第三方运行时或驱动依赖。
+- **可验证的自动更新**：正式发行版可检查 GitHub Releases，下载后核对大小、SHA-256、Authenticode 摘要及项目固定的签名证书指纹；安装前询问，旧版自动保留备份。本地开发构建不启用网络更新。
+- **自动化与签名发布**：内置 12 项自动化测试、GitHub Actions CI、项目代码签名与发布脚本。默认不联网、无遥测、无需管理员权限、无第三方运行时或驱动依赖。
 
 ## 快速开始
 
-1. 从本仓库的 **Releases** 下载 `SoundRoute.exe` 与随附的 `SHA256SUMS.txt`。**v1.3.0 没有内置更新器，请先手动安装一次 v1.4.0；**之后正式签名发行版的更新由应用内更新器处理。请核对 SHA-256 与数字签名，只运行可信来源的文件。
+1. 从本仓库的 **Releases** 下载 `SoundRoute.exe` 与随附的 `SHA256SUMS.txt`。**v1.3.0 没有内置更新器，请先退出旧版并手动安装一次 v1.4.1；**之后正式发行版的更新由应用内更新器处理。请核对 SHA-256 与数字签名，只运行可信来源的文件。
 2. 运行 `SoundRoute.exe`。程序使用 Windows 自带的 .NET Framework 4.x，不需要另外安装 .NET SDK。应用内更新需要当前程序目录可写；从 v1.3.0 升级时请退出旧实例再运行新版。
 3. 点击「外放扬声器」或「耳机」卡片切换输出；按 `Ctrl + Alt + S` 可在当前输出与另一角色之间切换。
 4. 右键托盘图标可切换设备、打开收藏／场景或退出。窗口右上角有诊断、设置、最小化和关闭按钮；是否关闭到托盘可在设置中调整。
@@ -66,9 +66,9 @@
 ## 自动更新与代码签名
 
 - **仅配置的发行版联网。** `build.ps1` 默认不注入更新源，所以本地构建在设置页明确显示「自动更新未启用」，不会向 GitHub 或其他服务发请求。正式 Release 由 `tools/release.ps1` 从 `VERSION`、仓库地址和实际签名证书指纹构建。
-- **先验证，后询问。** 更新器只接受 `github.com` 的 HTTPS 清单与 GitHub 托管的安装包，拒绝不高于当前版本的包、格式异常的清单、大小或 SHA-256 不匹配的文件。可执行文件通过 WinVerifyTrust 且叶证书 DER 的 SHA-256 与编译时固定指纹一致后才可安装。
+- **先验证，后询问。** 更新器只接受 `github.com` 的 HTTPS 清单与 GitHub 托管的安装包，拒绝不高于当前版本的包、格式异常的清单、大小或 SHA-256 不匹配的文件。可执行文件须通过 WinVerifyTrust 的 Authenticode 摘要检查，且叶证书 DER 的 SHA-256 与编译时固定指纹一致。项目证书为自签发时，仅额外豁免「本机根存储未信任该固定证书」这一链错误；其他任何链错误仍会拒绝。
 - **不静默替换。** 检出更新后可以自动下载验证，但必须在界面确认「重启并安装」。已验证的更新助手等待旧进程退出，原子替换当前程序，旧版本保存为 `SoundRoute.exe.update-backup`，不修改音频设置、收藏、场景或热键。
-- **发行仍以签名配置为前提。** 当前仓库已交付脚本、工作流和本机端到端验证；正式发布需要在 GitHub `release` Environment 中配置维护者的代码签名证书与密码，并通过受保护的标签工作流构建。自签证书仅用于测试，不属于正式发行。
+- **当前发行使用项目专用自签名证书。** GitHub `release` Environment 保存加密的证书 secret；一次性 runner 不安装或信任该证书，只在签名后按给定 PFX 的固定指纹验证自签链。**这意味着 Windows 可能提示「未知发布者」，并不表示 Microsoft 或公共 CA 已验证发布者身份**；应用内更新的信任来自源码固定指纹，以及受保护环境中的私钥。若需要 Windows 默认显示受信任发布者，应改用受公共 CA／云签名服务保护的真实代码签名证书。
 
 完整操作手册见 **[docs/RELEASING.md](docs/RELEASING.md)**：GitHub 环境与 secret、签名和轮换、撤回坏版本、安装重建与核查。不要把 PFX、密码或任何 Base64 私钥内容提交到仓库。
 
@@ -135,17 +135,17 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 # 运行自动化测试（仅使用临时目录，不改真实声卡和用户配置）
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1
 
-# 仅用测试证书在本机验证“测试 → 构建 → 签名 → 清单”全流程
+# 用发布证书（或隔离测试证书）在本机验证“测试 → 构建 → 签名 → 清单”全流程
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1 `
-  -Tag v1.4.0 -Repository example-owner/soundroute `
+  -Tag v1.4.1 -Repository 1990wang1990/-SoundRoute `
   -PfxPath D:\secure\test.pfx -PfxPassword '<local-test-password>' `
   -OutputDir D:\temp\soundroute-release
 ```
 
 - **测试**：`tests/` 覆盖版本解析、GitHub HTTPS 来源限制、清单字段和大小约束、SHA-256 固定时间比较、更新检查、下载与暂存、原子替换/备份、证书固定及调用系统 WinVerifyTrust 的签名校验。测试不依赖网络。
 - **CI**：`.github/workflows/ci.yml` 在 Windows runner 上运行测试，并用 `--json --version` 校验构建产物；详情见 [docs/RELEASING.md §4](docs/RELEASING.md#4-工作流做什么)。
-- **正式签名发布**：`tools/release.ps1` 运行测试、构建、签名，生成 `update.json`、`SHA256SUMS.txt`、发行说明和来源记录。`.github/workflows/release.yml` 由 `v*.*.*` 标签或手动指定已有标签触发，使用受保护的 `release` Environment 与两项签名 secret，验证全部产物后才创建／更新 GitHub Release。
-- **重要边界**：仓库当前尚未绑定远端账户，工作流是在本地创建并通过机械验证的，**并未声称已在 GitHub 上实际运行或已经存在已签名的公开 Release**。维护者配置证书并推送仓库后才能产生首个正式签名发行版。
+- **正式签名发布**：`tools/release.ps1` 运行测试、构建、签名，生成 `update.json`、`SHA256SUMS.txt`、发行说明和来源记录。`.github/workflows/release.yml` 由 `v*.*.*` 标签或手动指定已有标签触发，使用 `release` Environment 与两项签名 secret，验证全部产物后才创建／更新 GitHub Release。
+- **首个正式 Release**：`v1.4.1` 由 GitHub Actions 从带标签源码构建，使用项目专用自签名证书与时间戳。资产内置同一证书 SHA-256 指纹与更新源，不适用于 Windows 默认受信任发布者身份；Windows 可能提示未知发布者。旧 `v1.4.0` 标签仅保留为开发历史，未发布签名资产。
 
 ## 项目结构
 
@@ -191,7 +191,7 @@ soundroute/
 - 仅控制系统默认播放设备及其音量，不提供实时音频路由、混音、变声、降噪、蓝牙配对或虚拟声卡驱动。
 - 部分游戏、会议软件或播放器会锁定自己的音频输出；切换系统默认后仍需在这些软件内选择「系统默认」。
 - 蓝牙设备重连或物理热插拔由 Windows 和驱动决定。声路会响应端点变化并刷新，但不会代替系统完成蓝牙配对。
-- 本仓库提供的本地或自建产物不会自动成为可信签名发布；必须由受保护的正式 Release 工作流签名并发布。v1.3.0 无内置更新器，首次升级至 v1.4.0 需手动安装。更新只替换程序，不适用于由 MSI/MSIX 或其他包管理器托管的安装。
+- 本仓库提供的本地或自建产物不会自动成为签名发行版；请使用正式 Release 工作流签名的资产。v1.3.0 无内置更新器，首次升级至 v1.4.1 需手动安装。项目自签证书不等同于公共 CA 背书，Windows 可能显示未知发布者；更新只替换程序，不适用于由 MSI/MSIX 或其他包管理器托管的安装。
 
 ## 参与贡献
 

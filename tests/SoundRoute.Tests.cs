@@ -29,6 +29,7 @@ namespace SoundRoute.Tests
             Run("installed helper replaces atomically and retains a backup", TestInstallerAtomicReplace);
             Run("installed helper rejects missing, same, or invalid targets", TestInstallerRejectsBadInputs);
             Run("Authenticode chain and certificate pin are both enforced", TestAuthenticode);
+            Run("untrusted-root exception is limited to self-issued pinned signers", TestSelfIssuedPolicy);
             Console.WriteLine();
             Console.WriteLine("Passed: " + _passed + " Failed: " + Failed.Count);
             if (Failed.Count == 0) return 0;
@@ -388,6 +389,23 @@ namespace SoundRoute.Tests
             Throws<ArgumentNullException>(delegate { UpdateSignature.VerifyWithChainValidator(signedExe, signer, null); }, "null chain validator");
             UpdateSignatureResult badPinFormat = UpdateSignature.Verify(signedExe, "not-a-pin");
             Check(!badPinFormat.Ok, "missing pin must fail closed");
+        }
+
+        private static void TestSelfIssuedPolicy()
+        {
+            // csc.exe is Authenticode-signed by Microsoft, so its issuer is not its subject.
+            string trustedButNotSelfIssued = Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location), "csc.exe");
+            Check(!UpdateSignature.IsSelfIssuedSigner(trustedButNotSelfIssued), "Microsoft-issued signer must not be classified as self-issued");
+            Check(UpdateSignature.IsAcceptableNativeChainResult(0, false), "fully trusted third-party signer should pass the native chain policy");
+            Check(UpdateSignature.IsAcceptableNativeChainResult(0, true), "trusted project signer should pass the native chain policy");
+            Check(UpdateSignature.IsAcceptableNativeChainResult(0x800B0109, true), "only untrusted-root for a pinned self-issued signer should be allowed");
+            Check(!UpdateSignature.IsAcceptableNativeChainResult(0x800B0109, false), "untrusted-root must reject a non-self-issued certificate even with a matching pin");
+            uint[] hardFailures = { 0x80096010, 0x800B0101, 0x800B010A, 0x800B010C, 0x800B0111, 0x800B0110, 0x80092010, 0x800B0001, 0x80070057 };
+            foreach (uint hr in hardFailures)
+            {
+                Check(!UpdateSignature.IsAcceptableNativeChainResult(hr, true), "hard chain failure was accepted: 0x" + hr.ToString("X8"));
+                Check(!UpdateSignature.IsAcceptableNativeChainResult(hr, false), "hard chain failure was accepted for third-party signer: 0x" + hr.ToString("X8"));
+            }
         }
     }
 }

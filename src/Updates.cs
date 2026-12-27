@@ -336,6 +336,7 @@ namespace SoundRoute
     public static class UpdateSignature
     {
         private static readonly Guid WINTRUST_ACTION_GENERIC_VERIFY_V2 = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
+        private const uint CERT_E_UNTRUSTEDROOT = 0x800B0109;
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct WINTRUST_FILE_INFO
@@ -369,9 +370,7 @@ namespace SoundRoute
 
         public static string GetSignerSha256(string filePath)
         {
-            X509Certificate cert = X509Certificate.CreateFromSignedFile(filePath);
-            X509Certificate2 cert2 = cert as X509Certificate2;
-            if (cert2 == null) cert2 = new X509Certificate2(cert);
+            X509Certificate2 cert2 = GetSignerCertificate(filePath);
             using (SHA256 sha = SHA256.Create())
             {
                 byte[] hash = sha.ComputeHash(cert2.RawData);
@@ -379,6 +378,34 @@ namespace SoundRoute
                 for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
                 return sb.ToString();
             }
+        }
+
+        private static X509Certificate2 GetSignerCertificate(string filePath)
+        {
+            X509Certificate cert = X509Certificate.CreateFromSignedFile(filePath);
+            X509Certificate2 cert2 = cert as X509Certificate2;
+            return cert2 ?? new X509Certificate2(cert);
+        }
+
+        internal static bool IsSelfIssuedSigner(string filePath)
+        {
+            X509Certificate2 cert = GetSignerCertificate(filePath);
+            byte[] issuer = cert.IssuerName.RawData;
+            byte[] subject = cert.SubjectName.RawData;
+            if (issuer == null || subject == null || issuer.Length != subject.Length) return false;
+            int difference = 0;
+            for (int i = 0; i < issuer.Length; i++) difference |= issuer[i] ^ subject[i];
+            return difference == 0;
+        }
+
+        internal static bool IsAcceptableNativeChainResult(uint hr, bool selfIssuedSigner)
+        {
+            // A project certificate pinned by its DER SHA-256 is itself the trust anchor.
+            // Windows still checks the Authenticode digest and timestamp; only the absence
+            // of that self-issued anchor from the machine's trusted-root store is waived.
+            // Every other chain error (bad digest, expired without timestamp, revoked,
+            // explicitly distrusted, wrong EKU, ...) remains a hard failure.
+            return hr == 0 || (hr == CERT_E_UNTRUSTEDROOT && selfIssuedSigner);
         }
 
         public static UpdateSignatureResult Verify(string filePath, string expectedSignerSha256)
@@ -400,8 +427,16 @@ namespace SoundRoute
             if (!UpdateRules.FixedTimeEqualsAscii(expectedSignerSha256, signer))
                 return new UpdateSignatureResult { Ok = false, SignerSha256 = signer, Message = "签名证书指纹与受信任指纹不一致。" };
             uint hr = chainValidator(filePath);
+            bool selfIssued = false;
             if (hr != 0)
+            {
+                try { selfIssued = IsSelfIssuedSigner(filePath); }
+                catch (CryptographicException) { selfIssued = false; }
+            }
+            if (!IsAcceptableNativeChainResult(hr, selfIssued))
                 return new UpdateSignatureResult { Ok = false, SignerSha256 = signer, Message = "Authenticode 签名或证书链无效（0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + "）。" };
+            if (hr != 0)
+                return new UpdateSignatureResult { Ok = true, SignerSha256 = signer, Message = "签名有效且证书指纹匹配（项目固定自签名证书）。" };
             return new UpdateSignatureResult { Ok = true, SignerSha256 = signer, Message = "签名有效且证书指纹匹配。" };
         }
 

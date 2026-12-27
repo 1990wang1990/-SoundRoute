@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$PfxPath,
     [Parameter(Mandatory = $true)][AllowEmptyString()][string]$PfxPassword,
     [string]$TimestampUrl = "http://timestamp.digicert.com",
+    [switch]$UseSignTool,
     [switch]$AllowNoTimestamp
 )
 
@@ -46,7 +47,7 @@ $expectedFingerprint = Get-DerSha256 -Certificate $certificate
 $signTool = Find-SignTool
 $signer = ""
 
-if ($signTool) {
+if ($UseSignTool -and $signTool) {
     $arguments = @("sign", "/fd", "SHA256", "/f", $fullPfx, "/p", $PfxPassword, "/d", "SoundRoute")
     if (-not [string]::IsNullOrWhiteSpace($TimestampUrl)) {
         $arguments += @("/tr", $TimestampUrl, "/td", "SHA256")
@@ -57,8 +58,9 @@ if ($signTool) {
     $signer = "signtool"
 }
 else {
-    # The cmdlet uses the same Windows Authenticode provider. Prefer signtool.exe
-    # on release runners; this path also supports isolated developer workstations.
+    # The cmdlet uses the Windows Authenticode provider directly, produces RFC 3161
+    # timestamps and has no dependency on an optional SDK. signtool.exe remains
+    # available through -UseSignTool for maintainers who explicitly prefer it.
     $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet -bor [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable
     $signingCertificate = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList $fullPfx, $PfxPassword, $flags
     try {
@@ -70,7 +72,10 @@ else {
         }
         if (-not [string]::IsNullOrWhiteSpace($TimestampUrl)) { $parameters.TimestampServer = $TimestampUrl }
         $result = Set-AuthenticodeSignature @parameters
-        if ($result.Status -ne "Valid") {
+        # A project self-signed certificate is intentionally not installed into a
+        # trust store on build machines. The signing operation still succeeds, but
+        # the cmdlet reports UnknownError until the pinned chain is checked below.
+        if ([string]$result.Status -notin @("Valid", "UnknownError")) {
             throw "Set-AuthenticodeSignature failed: $($result.Status) $($result.StatusMessage)"
         }
     }
@@ -79,12 +84,36 @@ else {
 }
 
 $authenticode = Get-AuthenticodeSignature -FilePath $fullFile
-if ($authenticode.Status -ne "Valid" -or $null -eq $authenticode.SignerCertificate) {
+if ($null -eq $authenticode.SignerCertificate) {
     throw "Signed file did not verify: $($authenticode.Status) $($authenticode.StatusMessage)"
 }
 $actualFingerprint = Get-DerSha256 -Certificate $authenticode.SignerCertificate
 if ($actualFingerprint -ne $expectedFingerprint) {
     throw "Signed file certificate fingerprint does not match the supplied PFX."
+}
+if ([string]$authenticode.Status -ne "Valid") {
+    # Do not weaken chain validation for arbitrary certificates. The only accepted
+    # non-Valid state is an otherwise valid, self-issued chain whose sole failure is
+    # UntrustedRoot, with the leaf byte-for-byte identical to the caller's pinned PFX.
+    # This mirrors the product updater's project-self-signed verification and avoids
+    # installing any trust anchor on CI or developer machines.
+    $signerCertificate = $authenticode.SignerCertificate
+    if ([string]$authenticode.Status -ne "UnknownError" -or $signerCertificate.Subject -ne $signerCertificate.Issuer) {
+        throw "Signed file did not verify: $($authenticode.Status) $($authenticode.StatusMessage)"
+    }
+    $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+    try {
+        $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        $chain.ChainPolicy.VerificationFlags = [System.Security.Cryptography.X509Certificates.X509VerificationFlags]::NoFlag
+        $chainOk = $chain.Build($signerCertificate)
+        $chainStatuses = @($chain.ChainStatus | ForEach-Object { [string]$_.Status })
+        $leafMatches = ($chain.ChainElements.Count -eq 1 -and
+            $chain.ChainElements[0].Certificate.Thumbprint -eq $signerCertificate.Thumbprint)
+        if ($chainOk -or -not $leafMatches -or $chainStatuses.Count -ne 1 -or $chainStatuses[0] -ne "UntrustedRoot") {
+            throw "Signed file chain failed pin-only validation: $($chainStatuses -join ', ')"
+        }
+    }
+    finally { $chain.Reset() }
 }
 if (-not [string]::IsNullOrWhiteSpace($TimestampUrl) -and $null -eq $authenticode.TimeStamperCertificate) {
     throw "The file was signed but no Authenticode timestamp could be confirmed."

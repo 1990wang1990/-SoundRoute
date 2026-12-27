@@ -58,9 +58,23 @@ jobs:
           if ($null -eq $env:SIGNING_PFX_PASSWORD) { throw 'Missing repository secret WINDOWS_SIGNING_PFX_PASSWORD.' }
           $timestamp = $env:CONFIGURED_TIMESTAMP_URL
           if ([string]::IsNullOrWhiteSpace($timestamp)) { $timestamp = 'http://timestamp.digicert.com' }
+          $pfx = Join-Path $env:RUNNER_TEMP 'soundroute-signing.pfx'
+          Write-Host "[release] Exporting project public certificate for provenance; no trust store changes are made."
+          # Signing and verification use the pinned public certificate only. Never
+          # install the project certificate (public or private key) into a Windows
+          # trust store on the runner; doing so can block on a confirmation dialog.
+          $publicCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList $pfx, $env:SIGNING_PFX_PASSWORD
+          try {
+            $cerPath = Join-Path $env:RUNNER_TEMP 'soundroute-signing-public.cer'
+            [System.IO.File]::WriteAllBytes($cerPath, $publicCert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+            [System.IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'soundroute-signing.thumbprint'), $publicCert.Thumbprint)
+          }
+          finally { $publicCert.Dispose() }
           $work = Join-Path $env:RUNNER_TEMP 'soundroute-release'
-          & .\tools\release.ps1 -Tag $env:RELEASE_TAG -Repository $env:GITHUB_REPOSITORY -PfxPath (Join-Path $env:RUNNER_TEMP 'soundroute-signing.pfx') -PfxPassword $env:SIGNING_PFX_PASSWORD -TimestampUrl $timestamp -OutputDir $work
+          Write-Host "[release] Starting test/build/sign pipeline with pinned self-signed certificate verification."
+          & .\tools\release.ps1 -Tag $env:RELEASE_TAG -Repository $env:GITHUB_REPOSITORY -PfxPath $pfx -PfxPassword $env:SIGNING_PFX_PASSWORD -TimestampUrl $timestamp -OutputDir $work
           if (-not $?) { throw 'Signed release preparation failed.' }
+          Write-Host "[release] Test/build/sign pipeline returned successfully."
           foreach ($name in @('SoundRoute.exe', 'update.json', 'SHA256SUMS.txt', 'release-notes.md', 'release-info.json')) {
             if (-not (Test-Path -LiteralPath (Join-Path $work $name))) { throw "Missing release artifact: $name" }
           }
@@ -100,7 +114,8 @@ jobs:
             & gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --verify-tag --latest --title $title --notes-file $notes
             if ($LASTEXITCODE -ne 0) { throw 'gh release create failed.' }
           }
-          & gh release view $tag --repo $env:GITHUB_REPOSITORY --json url,isDraft,isLatest,assets
+          & gh release view $tag --repo $env:GITHUB_REPOSITORY --json url,isDraft,isPrerelease,publishedAt,assets
+          if ($LASTEXITCODE -ne 0) { throw 'gh release verification failed.' }
 
       - name: Remove temporary signing material
         if: always()
@@ -108,3 +123,7 @@ jobs:
         run: |
           $path = Join-Path $env:RUNNER_TEMP 'soundroute-signing.pfx'
           if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
+          $cerPath = Join-Path $env:RUNNER_TEMP 'soundroute-signing-public.cer'
+          if (Test-Path -LiteralPath $cerPath) { Remove-Item -LiteralPath $cerPath -Force -ErrorAction SilentlyContinue }
+          $thumbPath = Join-Path $env:RUNNER_TEMP 'soundroute-signing.thumbprint'
+          if (Test-Path -LiteralPath $thumbPath) { Remove-Item -LiteralPath $thumbPath -Force -ErrorAction SilentlyContinue }

@@ -23,7 +23,7 @@ git diff --check
 
 构建后从 `dist\SoundRoute.exe` 启动开发版本。若旧实例在运行，请先正常退出；需要保留用户配置时，不要用测试数据覆盖 `%APPDATA%\SoundRoute\` 的真实设置。
 
-提交涉及版本号、更新清单、下载校验、签名验证或发布脚本的改动时，请同时运行对应单元测试和 `tools\release.ps1` 的隔离测试模式（测试证书与测试输出目录，不放真实声卡或用户配置）。CI 会在干净 Windows runner 上执行同一组测试；本地自签测试不能替代正式证书的 GitHub Release 验证。
+提交涉及版本号、更新清单、下载校验、签名验证或发布脚本的改动时，请同时运行对应单元测试，并在需要时使用独立测试证书和临时输出目录验证 `tools\release.ps1`，不要改动真实声卡或用户配置。CI 会在干净 Windows runner 上执行同一组测试；正式项目证书的签名、时间戳和 GitHub Release 验证仍由受保护的发布工作流完成，本地临时证书产物不能替代它。
 
 ## 分支与提交
 
@@ -77,8 +77,8 @@ git diff --check
 2. 更新仓库根目录的 `VERSION`；构建会将它注入程序集/界面，并检查为合法三段语义版本。不要手工编辑生成文件或签名/更新指纹。
 3. 更新 `CHANGELOG.md`，写清新增、变更、修复、升级注意和已知边界；不要把这些公开说明与私有验收记录混在一起。
 4. 运行 `tests\run-tests.ps1` 和默认的 `build.ps1`，从提交源码重建并做启动、切换、设置迁移等冒烟测试。
-5. 正式发行使用受保护的 GitHub `release` Environment 与签名 secret。推送形如 `v1.4.0` 的标签后，Release 工作流会自动测试、构建、签名、校验并发布 `SoundRoute.exe`、`update.json`、`SHA256SUMS.txt` 等资产；也可在 Actions 手动指定已有标签。配置、轮换、回滚和排障见 [docs/RELEASING.md](docs/RELEASING.md)。
-6. 首次启用必须由维护者配置证书、检查标签与仓库设置并批准环境部署。本地测试证书、真实 PFX、密码、Base64 密钥内容、用户配置、日志和私密验收记录不得进入版本库或发行包。
+5. 正式发行使用受保护的 GitHub `release` Environment 与签名 secret。推送形如 `v1.4.1` 的标签后，Release 工作流会自动测试、构建、用项目 RSA-3072/SHA-256 代码签名证书加时间戳、校验并发布 `SoundRoute.exe`、`update.json`、`SHA256SUMS.txt` 等资产；也可在 Actions 手动指定已有标签。配置、轮换、回滚和排障见 [docs/RELEASING.md](docs/RELEASING.md)。
+6. 发布前由维护者核对证书指纹、标签与仓库环境审批设置。项目自签证书的私钥只保存在受限本地备份和 GitHub 加密 secret 中；PFX 原始文件、私钥密码、Base64 密钥内容、用户配置、日志和私密验收记录不得进入版本库、发行包、截图或公开日志。公钥证书与固定指纹可公开用于验证签名。
 
 ## 安全
 
